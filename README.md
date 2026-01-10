@@ -143,267 +143,294 @@ erDiagram
   }
 ```
 
-🧪 EF Core Migration (Kurulum / Güncelleme)
-1) EF Tools kurulumu (gerekirse)
+# 🧪 EF Core Migration (Kurulum / Güncelleme)
+
+Bu proje **Entity Framework Core – Code First** yaklaşımı kullanır.  
+Veritabanı şeması **migration’lar** üzerinden yönetilir.
+
+---
+
+## 1️⃣ EF Tools Kurulumu
+
+Eğer sistemde yüklü değilse:
+
+```bash
 dotnet tool install --global dotnet-ef
+```
 
+Kuruluysa güncellemek için:
 
-Kuruluysa güncelle:
-
+```bash
 dotnet tool update --global dotnet-ef
+```
 
-2) Migration oluşturma
+Kurulumu doğrulamak için:
 
-(Örnek: InitialCreate)
-
-dotnet ef migrations add InitialCreate -p SurveyProject.Infrastructure -s SurveyProject.API
-
-
--p: DbContext’in olduğu proje (Infrastructure)
--s: Startup proje (API)
-
-3) Veritabanına uygulama
-dotnet ef database update -p SurveyProject.Infrastructure -s SurveyProject.API
-
-4) Şema değiştiğinde tipik akış
-
-Entity/Config değiştir
-
-Yeni migration oluştur:
-
-dotnet ef migrations add AddSomething -p SurveyProject.Infrastructure -s SurveyProject.API
+```bash
+dotnet ef --version
+```
 
 
-Update et:
+## 2️⃣ Migration Oluşturma
 
-dotnet ef database update -p SurveyProject.Infrastructure -s SurveyProject.API
+Örnek migration adı: InitialCreate
 
-5) Migration geri alma (opsiyonel)
+```bash
+dotnet ef migrations add InitialCreate \
+-p SurveyProject.Infrastructure \
+-s SurveyProject.API
 
-Son migration’ı kaldırmak için:
+```
+Parametre Açıklamaları
 
-dotnet ef migrations remove -p SurveyProject.Infrastructure -s SurveyProject.API
+-p → DbContext’in bulunduğu proje
+(SurveyProject.Infrastructure)
+
+-s → Startup / Host proje
+(SurveyProject.API)
+
+## 3️⃣ Veritabanına Migration Uygulama
+
+```bash
+dotnet ef database update \
+-p SurveyProject.Infrastructure \
+-s SurveyProject.API
+
+```
+Bu komut:
+
+SQLite veritabanını oluşturur (yoksa)
+
+Tüm bekleyen migration’ları uygular
+
+## 4️⃣ Şema Değiştiğinde Tipik Akış
+
+1. Entity veya Fluent Config değiştir
+
+2. Yeni migration oluştur:
+
+```bash
+dotnet ef migrations add AddSomething \
+-p SurveyProject.Infrastructure \
+-s SurveyProject.API
+
+```
+
+3. Veritabanını güncelle:
+   
+```bash
+dotnet ef migrations add AddSomething \
+-p SurveyProject.Infrastructure \
+-s SurveyProject.API
+
+```
 
 
-Belirli bir migration’a dönmek için:
+## 5️⃣ Migration Geri Alma (Opsiyonel)
 
-dotnet ef database update <MigrationName> -p SurveyProject.Infrastructure -s SurveyProject.API
+Son Migration’ı Kaldırma
 
-📦 Production’a Geçiş: SQLite → PostgreSQL / MySQL Notları
+Henüz DB’ye uygulanmadıysa:
 
-SQLite demo/local için mükemmel; production’da genelde PostgreSQL veya MySQL tercih edilir.
+```bash
+dotnet ef migrations remove \
+-p SurveyProject.Infrastructure \
+-s SurveyProject.API
 
-A) Neden geçmek isteyebiliriz?
+```
 
-Concurrency / yüksek trafik senaryolarında daha güçlü
+Belirli Bir Migration’a Dönme
 
-Indexleme, query planlama ve paralellik avantajı
+```bash
+dotnet ef database update <MigrationName> \
+-p SurveyProject.Infrastructure \
+-s SurveyProject.API
+```
+Bu işlem belirtilen migration’dan sonrakileri geri alır
 
-Backup / replication / monitoring ekosistemi
 
-Multi-instance deployment senaryolarında daha güvenli
+##📦 Production’a Geçiş: SQLite → PostgreSQL / MySQL Notları
+
+SQLite → PostgreSQL / MySQL
+
+SQLite:
+- Demo
+- Local development
+- Sunum ortamları
+
+için idealdir.
+
+Production ortamlarında genellikle PostgreSQL veya MySQL tercih edilir.
+
+A) Neden Geçmek İsteriz?
+
+1. Daha güçlü concurrency yönetimi
+2. Yüksek trafik senaryoları
+3. Gelişmiş indexleme & query planlama
+4. Backup / replication / monitoring ekosistemi
+5. Multi-instance deployment uyumu
 
 B) Provider değişimi (EF Core)
 PostgreSQL
 
 Paket:
 
+```bash
 dotnet add SurveyProject.Infrastructure package Npgsql.EntityFrameworkCore.PostgreSQL
-
+```
 
 Connection string (örnek):
 
+```json
 {
   "ConnectionStrings": {
     "Default": "Host=localhost;Port=5432;Database=surveydb;Username=postgres;Password=postgres"
   }
 }
+```
 
 
 DbContext registration:
 
+```csharp
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+```
 
 MySQL (Pomelo)
 
 Paket:
 
+```bash
 dotnet add SurveyProject.Infrastructure package Pomelo.EntityFrameworkCore.MySql
+```
 
+DbContext Registration (örnek):
 
-Connection string (örnek):
-
-{
-  "ConnectionStrings": {
-    "Default": "Server=localhost;Port=3306;Database=surveydb;User=root;Password=pass;"
-  }
-}
-
-
-DbContext registration:
-
+```csharp
 builder.Services.AddDbContext<AppDbContext>(opt =>
 {
     var cs = builder.Configuration.GetConnectionString("Default");
     opt.UseMySql(cs, ServerVersion.AutoDetect(cs));
 });
+```
 
-C) Migration stratejisi (önemli)
+C) Migration Stratejisi (Önemli)
 
-EF migrations provider’a göre SQL üretebilir.
+EF Core migration’ları provider’a göre SQL üretir.
 
-En temiz yöntem:
+Önerilen Temiz Yaklaşım
 
-Yeni provider’a geç
+1. Yeni provider’a geç
+2. Mevcut migration’ları kullanarak:
+```bash
+dotnet ef database update
 
-dotnet ef database update ile şemayı oluştur
-
-Eğer veriyi taşıyacaksan: data migration yap
+```
+3. Gerekirse data migration yap
 
 D) Data taşıma yaklaşımları
 
-Küçük projelerde:
+Küçük Projelerde
 
-SQLite’dan export (custom script/seed)
-
-PG/MySQL’e import
+1. SQLite export
+2. PostgreSQL / MySQL import
+3. Custom seed scriptleri
 
 Daha profesyonel:
 
-ETL scriptleri
+Daha Profesyonel Yaklaşım
 
-“Seed” mantığıyla temel verileri yeniden oluşturma
+1. ETL scriptleri
+2. Seed mantığıyla temel verileri yeniden oluşturma
+3. Reporting verileri için arşivleme stratejisi
 
-Reporting verisi büyüyorsa arşivleme stratejisi
+E) Dikkat Edilmesi Gereken Farklar
 
-E) Dikkat edilmesi gereken farklar
+1. DateTime / timezone → UTC kullanılmalı
+2. Unique constraint & index davranışları farklı olabilir
+3. String collation / case sensitivity değişebilir
+4. Transaction & lock davranışları provider’a göre değişir
+5. PostgreSQL:
+   - JSON
+   - Array
+   - Advanced index
+  özellikleriyle uzun vadede avantaj sağlar
 
-DateTime / timezone: UTC kullanımı korunmalı
+##👥 Roller & Yetkiler
 
-Unique constraint / index davranışları değişebilir
+#👤 User
 
-String collation / case sensitivity farklı olabilir
-
-Transaction ve lock davranışları provider’a göre değişir
-
-JSON/array gibi advanced tipler PG’de daha güçlü (ileride avantaj)
-
-👥 Roller & Yetkiler
-👤 User
-
-Kendisine atanan anketleri görür
-
-Tarih aralığı uygunsa anketi doldurur
-
-Doldurulmuş anketleri tekrar dolduramaz
+1. Kendisine atanan anketleri görür
+2. Tarih aralığı uygunsa anketi doldurur
+3. Aynı anketi tekrar dolduramaz
 
 Dashboard’ta:
 
-Sahip olduğu anketler
+1. Sahip olduğu anketler
+2. Aktif / tamamlanan anket sayıları
 
-Aktif / tamamlanan anket sayıları
+##🛠️ Admin
 
-🛠️ Admin
+1. Tüm sistem yönetimi
+2. CRUD işlemleri
+3. Anket atama
+4. Raporlama & analiz
 
-Tüm sistem yönetimi
+##🧩 Modüller (Geliştirme Sırası)
+1️⃣ Kullanıcı Yönetimi
 
-CRUD işlemleri
-
-Anket atama
-
-Raporlama & analiz
-
-🧩 Modüller (Geliştirme Sırası)
-1️⃣ Kullanıcı Yönetimi (User CRUD)
-
-Kullanıcı oluşturma / güncelleme / silme
-
-Role bazlı ayrım (Admin / User)
-
-Silinen veya pasif kullanıcılar UI’da kontrol altında
+1. User CRUD
+2. Role bazlı ayrım (Admin / User)
+3. Pasif / silinen kullanıcı kontrolü
 
 2️⃣ Answer Template Yönetimi
 
-Evet/Hayır, Çoktan Seçmeli vb. cevap şablonları
-
-Şablon → seçenek (option) ilişkisi
-
-İş Kuralları
-
-Bir template bir soruda kullanılıyorsa silinemez
-
-Cevaplanmış ankette kullanılan template güncellenemez
-
-Güncellemede:
-
-Seçilen option’lar korunur
-
-Kaldırılan option’lar DB’den silinir
-
-Sıralama yeniden kaydedilir
-
-3️⃣ Question (Soru) Yönetimi
-
-Soru + Answer Template ilişkisi
-
-CRUD işlemleri
+1. Evet / Hayır
+2. Çoktan seçmeli vb.
 
 İş Kuralları
 
-Bir soru:
+1. Kullanılan template silinemez
+2. Cevaplanmış ankette kullanılan template güncellenemez
+3. Option senkronizasyonu:
+   - Seçilenler korunur
+   - Kaldırılanlar DB’den silinir
+   - Sıralama güncellenir
 
-Ankete eklenmişse silinemez
-
-Cevaplanmış ankette kullanılmışsa güncellenemez
-
-4️⃣ Survey (Anket) Yönetimi
-
-Anket oluşturma
-
-Başlangıç / bitiş tarihleri
-
-Soru seçimi (datatable + pagination + search)
-
-Kullanıcı atama (yalnızca role === "User")
+3️⃣ Question Yönetimi
 
 İş Kuralları
 
-Anket:
+1. Ankete eklenmiş soru silinemez
+2. Cevaplanmış ankette kullanılan soru güncellenemez
 
-En az 1 kişi cevapladıysa:
+4️⃣ Survey Yönetimi
 
-❌ silinemez
+İş Kuralları
 
-❌ güncellenemez
+1. En az 1 cevap varsa:
+   - ❌ Silinemez
+   - ❌ Güncellenemez
 
-Güncellemede:
-
-Seçilen sorular / kullanıcılar korunur
-
-Kaldırılan ilişkiler DB’den temizlenir
+2. Güncellemede:
+   - Seçilen sorular ve kullanıcılar korunur
+   - Kaldırılan ilişkiler DB’den temizlenir
 
 📈 Reporting (Admin)
 
-Anket bazlı özet metrikler
-
-Soru bazlı seçenek dağılımı
-
-Cevaplayan / cevaplamayan kullanıcı listesi
-
-Kullanıcı cevap detay modalı
+1. Anket bazlı özet metrikler
+2. Soru bazlı seçenek dağılımı
+3. Cevaplayan / cevaplamayan kullanıcı listesi
+4. Kullanıcı cevap detay modalı
 
 🔐 Güvenlik & Veri Tutarlılığı
 
-JWT token süresi kontrolü
-
-Role-based route protection
-
-Backend validation (tek otorite)
-
-Optimistic concurrency
-
-UI + Backend senkron iş kuralları
+1. JWT token süresi kontrolü
+2. Role-based route protection
+3. Backend validation (tek otorite)
+4. Optimistic concurrency
+5. UI + Backend senkron iş kuralları
 
 🚀 Sonuç
 
