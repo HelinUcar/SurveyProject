@@ -12,6 +12,7 @@ Proje; **Admin** ve **User** olmak üzere iki ana rol üzerine kuruludur ve iş 
 ### Backend
 - .NET 8 Minimal API
 - Entity Framework Core
+- **SQLite (relational database)**
 - JWT Authentication
 - Role-based Authorization (Admin / User)
 - Clean Architecture yaklaşımı
@@ -24,6 +25,34 @@ Proje; **Admin** ve **User** olmak üzere iki ana rol üzerine kuruludur ve iş 
 - Recharts (Dashboard & Reports)
 - Reusable DataTable + Pagination
 - Modüler API layer
+
+---
+
+## 🗄️ Veritabanı (SQLite)
+
+Bu projede **SQLite** kullanılmıştır.
+
+### Neden SQLite?
+- Hafif ve hızlı
+- Konfigürasyonsuz çalışır
+- Demo, local development ve sunumlar için ideal
+- Entity Framework Core ile tam uyumlu
+
+### Teknik Detaylar
+- EF Core Code First yaklaşımı
+- Migration destekli
+- İlişkisel yapı:
+  - Users
+  - AnswerTemplates
+  - AnswerTemplateOptions
+  - Questions
+  - Surveys
+  - SurveyQuestions
+  - SurveyAssignments
+  - Responses
+  - Answers
+
+> Veritabanı dosyası proje dizini içinde otomatik oluşturulur.
 
 ---
 
@@ -115,7 +144,7 @@ Proje; **Admin** ve **User** olmak üzere iki ana rol üzerine kuruludur ve iş 
 
 ### 👥 Kullanıcı Bazlı Liste
 - Ankete atanan **tüm kullanıcılar** listelenir
-  - Cevaplayan → “Cevaplar” butonu
+  - Cevaplayan → “Cevaplar”
   - Cevaplamayan → “Bekleniyor”
 - Arama + pagination
 - Modal içinde kullanıcı cevap detayları
