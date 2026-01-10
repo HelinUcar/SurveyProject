@@ -10,7 +10,7 @@ Proje; **Admin** ve **User** olmak üzere iki ana rol üzerine kuruludur ve iş 
 ## 🧱 Kullanılan Teknolojiler
 
 ### Backend
-- .NET 8 Minimal API
+- .NET 9 Minimal API
 - Entity Framework Core
 - **SQLite (relational database)**
 - JWT Authentication
