@@ -1,0 +1,232 @@
+@SurveyProject.API_HostAddress = http://localhost:5096
+
+
+###
+# @name login
+POST http://localhost:5096/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "helinduyguucar@gmail.com",
+  "password": "123456"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+###
+# @name login validation
+POST http://localhost:5096/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "helinduyguucagmail.com",
+  "password": "123456"
+}
+
+###
+# @name login validation
+POST http://localhost:5096/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "helinduyguucar@gmail.com",
+  "password": "123456788"
+}
+
+###
+# @name create user
+POST http://localhost:5096/api/admin/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "email": "user1@test.com",
+  "password": "User123!",
+  "role": "User"
+}
+
+###
+# @name create user
+POST http://localhost:5096/api/admin/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+"email": "user2@test.com",
+"password": "User123!",
+"role": "User"
+}
+
+###
+# @name get user
+GET http://localhost:5096/api/admin/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+###
+# @name create user for duplicate
+POST http://localhost:5096/api/admin/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "email": "user1@test.com",
+  "password": "User123!",
+  "role": "User"
+}
+
+###
+# @name create answer template
+POST http://localhost:5096/api/admin/answer-templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Memnuniyet",
+  "options": ["Evet", "Hayır"]
+}
+
+###
+# @name answer template
+POST http://localhost:5096/api/admin/answer-templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "X", "options": ["Evet", " Evet "] }
+
+###
+PUT http://localhost:5096/api/admin/answer-templates/11111111-1111-1111-1111-111111111111
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Güncel Şablon",
+  "options": ["Evet", "Hayır"]
+}
+
+###
+# @name create question
+POST http://localhost:5096/api/admin/questions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "text": "Hizmetten memnun musunuz?",
+  "answerTemplateId": "3174fe2f-bd18-4677-8b87-683ba0f6df8b"
+}
+
+###
+# @name create question
+POST http://localhost:5096/api/admin/questions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "text": "Tekrar tercih eder misiniz?",
+  "answerTemplateId": "3174fe2f-bd18-4677-8b87-683ba0f6df8b"
+}
+
+###
+# @name get question
+GET http://localhost:5096/api/admin/questions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+###
+# @name create question
+POST http://localhost:5096/api/admin/questions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "text": "Hatalı template",
+  "answerTemplateId": "11111111-1111-1111-1111-111111111111"
+}
+
+###
+# @name create survey
+POST http://localhost:5096/api/admin/surveys
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Deneme Anketi",
+  "description": "E2E test",
+  "startAtUtc": "2026-01-09T00:00:00Z",
+  "endAtUtc": "2026-02-09T00:00:00Z",
+  "isActive": true,
+  "questionIds": ["dbb4d73e-7936-40ae-902b-c48fb3c250a4", "101df622-f20b-46ef-b44c-b6b0255dd42e"],
+  "userIds": ["f285e4ad-26ae-4a76-9aff-155c14f9c0b2", "db40022d-6503-453e-9f53-b06dd3c7fbc6"]
+}
+
+###
+# @name create survey
+POST http://localhost:5096/api/admin/surveys
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Hatalı Tarih",
+  "description": null,
+  "startAtUtc": "2026-02-09T00:00:00Z",
+  "endAtUtc": "2026-01-09T00:00:00Z",
+  "isActive": true,
+  "questionIds": ["dbb4d73e-7936-40ae-902b-c48fb3c250a4"],
+  "userIds": ["f285e4ad-26ae-4a76-9aff-155c14f9c0b2"]
+}
+
+###
+# @name user login
+POST http://localhost:5096/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "user2@test.com",
+  "password": "User123!"
+}
+
+> {% client.global.set("user_token", response.body.token); %}
+
+###
+# @name user survey list
+GET http://localhost:5096/api/user/surveys
+Authorization: Bearer {{user_token}}
+Content-Type: application/json
+
+###
+# @name user survey list
+GET http://localhost:5096/api/user/surveys/3069455c-be57-49ac-90f9-3fcf0c753894
+Authorization: Bearer {{user_token}}
+Content-Type: application/json
+
+###
+# @name survey list admin
+GET http://localhost:5096/api/admin/surveys
+Authorization: Bearer {{token}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
