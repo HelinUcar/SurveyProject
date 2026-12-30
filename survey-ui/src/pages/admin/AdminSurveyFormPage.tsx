@@ -14,6 +14,7 @@ import {
 import { BackLink, FormActions, FormField, SearchInput } from "../../components/controls";
 import { PageHeader, PageSkeleton } from "../../components/ui";
 import { apiError, errorMessage, firstErrorMessage } from "../../lib/errors";
+import { dayKey } from "../../lib/format";
 import { matches } from "../../lib/search";
 import { button, field, panel } from "../../lib/styles";
 
@@ -42,7 +43,9 @@ const ERROR_KEY: Record<keyof FormState, string> = {
 
 type PickItem = { id: string; text: string; note?: string };
 
-const toUtc = (day: string) => `${day}T00:00:00Z`;
+// Anket ilk günün başında açılır, son günün sonunda kapanır (yerel saatle)
+const startOfDay = (day: string) => new Date(`${day}T00:00:00`).toISOString();
+const endOfDay = (day: string) => new Date(`${day}T23:59:59`).toISOString();
 
 function PickList({
   title,
@@ -154,17 +157,18 @@ export default function AdminSurveyFormPage() {
       .then(([questionList, templates, userList, survey]) => {
         setQuestions(questionList.map((q) => ({ id: q.id, text: q.text, note: templates.find((t) => t.id === q.answerTemplateId)?.name })));
         // Yalnız "User" rolündekilere anket atanır
-        setUsers(userList.filter((u) => u.role === "User").map((u) => ({ id: u.id, text: u.email })));
+        const people = userList.filter((u) => u.role === "User");
+        setUsers(people.map((u) => ({ id: u.id, text: u.email })));
         if (!survey) return;
         setForm({
           title: survey.title,
           description: survey.description ?? "",
-          // Tarihler UTC gün olarak saklanır; saat dilimine çevirmeden ilk 10 karakter gündür
-          start: survey.startAtUtc.slice(0, 10),
-          end: survey.endAtUtc.slice(0, 10),
+          start: dayKey(survey.startAtUtc),
+          end: dayKey(survey.endAtUtc),
           isActive: survey.isActive,
           questionIds: [...survey.questions].sort((a, b) => a.order - b.order).map((q) => q.questionId),
-          userIds: survey.assignedUserIds,
+          // Sonradan yönetici yapılan kişi listede görünmez, seçimden de düşer
+          userIds: survey.assignedUserIds.filter((uid) => people.some((u) => u.id === uid)),
         });
       })
       .catch((err: unknown) => {
@@ -186,11 +190,9 @@ export default function AdminSurveyFormPage() {
     if (!form.title.trim()) next.title = ["Başlık zorunlu."];
     if (!form.start) next.startAtUtc = ["Başlangıç tarihi zorunlu."];
     if (!form.end) next.endAtUtc = ["Bitiş tarihi zorunlu."];
-    else if (form.start && form.end <= form.start) next.endAtUtc = ["Bitiş, başlangıçtan sonra olmalı."];
+    else if (form.start && form.end < form.start) next.endAtUtc = ["Bitiş, başlangıçtan önce olamaz."];
     if (form.questionIds.length === 0) next.questionIds = ["En az bir soru seç."];
     if (form.userIds.length === 0) next.userIds = ["En az bir kişi seç."];
-    else if (form.userIds.some((uid) => !users.some((u) => u.id === uid)))
-      next.userIds = ["Yöneticilere anket atanamaz."];
     setErrors(next);
     const first = Object.values(next)[0]?.[0];
     if (first) {
@@ -201,8 +203,8 @@ export default function AdminSurveyFormPage() {
     const payload: CreateSurveyRequest = {
       title: form.title.trim(),
       description: form.description.trim() || null,
-      startAtUtc: toUtc(form.start),
-      endAtUtc: toUtc(form.end),
+      startAtUtc: startOfDay(form.start),
+      endAtUtc: endOfDay(form.end),
       isActive: form.isActive,
       questionIds: form.questionIds,
       userIds: form.userIds,
@@ -258,7 +260,7 @@ export default function AdminSurveyFormPage() {
                 className={field}
               />
             </FormField>
-            <FormField label="Bitiş" htmlFor="end" error={errors.endAtUtc?.[0]}>
+            <FormField label="Bitiş" htmlFor="end" hint="Bu gün de doldurulabilir." error={errors.endAtUtc?.[0]}>
               <input
                 id="end"
                 type="date"

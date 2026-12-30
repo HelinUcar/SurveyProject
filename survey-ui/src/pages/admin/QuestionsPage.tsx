@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import { listAnswerTemplates } from "../../app/adminAnswerTemplates.api";
 import { deleteQuestion, listQuestions, type AdminQuestionDto } from "../../app/adminQuestions.api";
 import { ConfirmDelete, Pagination, RowActions, SearchInput } from "../../components/controls";
-import { EmptyState, PageHeader, PageSkeleton, Table } from "../../components/ui";
+import { EmptyState, LoadError, PageHeader, PageSkeleton, Table } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatDate } from "../../lib/format";
 import { matches } from "../../lib/search";
@@ -16,6 +16,7 @@ export default function QuestionsPage() {
   const [items, setItems] = useState<AdminQuestionDto[]>([]);
   const [templateNames, setTemplateNames] = useState<Record<string, string>>({}); // id -> ad
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<AdminQuestionDto | null>(null);
 
@@ -25,7 +26,10 @@ export default function QuestionsPage() {
         setItems(questions);
         setTemplateNames(Object.fromEntries(templates.map((t) => [t.id, t.name])));
       })
-      .catch((err: unknown) => toast.error(errorMessage(err, "Sorular alınamadı")))
+      .catch((err: unknown) => {
+        setFailed(true);
+        toast.error(errorMessage(err, "Sorular alınamadı"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -43,6 +47,7 @@ export default function QuestionsPage() {
   }
 
   if (loading) return <PageSkeleton />;
+  if (failed) return <LoadError />;
 
   return (
     <div className="space-y-6">

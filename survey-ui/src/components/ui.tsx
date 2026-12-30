@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { formatDay, toPercent } from "../lib/format";
+import { button } from "../lib/styles";
 import { surveyStatus, type SurveyStatus } from "../lib/survey-status";
 import type { ReportOptionStatDto, ReportSurveyListItemDto } from "../types/report.types";
 
@@ -65,7 +66,7 @@ export function StatStrip({ stats, columns }: { stats: Stat[]; columns: string }
       {stats.map(({ label, value, hint, to }) => {
         const content = (
           <>
-            <div className="text-sm text-muted">{label}</div>
+            <div className="text-xs text-muted sm:text-sm">{label}</div>
             <div className="mt-1 text-3xl font-semibold tracking-tight">{value}</div>
             {hint ? <div className="mt-1 text-xs text-muted">{hint}</div> : null}
           </>
@@ -73,11 +74,11 @@ export function StatStrip({ stats, columns }: { stats: Stat[]; columns: string }
         return (
           <li key={label} className="bg-white">
             {to ? (
-              <Link to={to} className="block h-full px-5 py-4 transition-colors hover:bg-soft">
+              <Link to={to} className="block h-full px-3 py-4 transition-colors hover:bg-soft sm:px-5">
                 {content}
               </Link>
             ) : (
-              <div className="px-5 py-4">{content}</div>
+              <div className="px-3 py-4 sm:px-5">{content}</div>
             )}
           </li>
         );
@@ -149,5 +150,18 @@ export function OptionBars({ options }: { options: ReportOptionStatDto[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Veri alınamadığında; boş liste gibi görünüp yanıltmasın */
+export function LoadError() {
+  return (
+    <div role="alert" className="rounded-xl border border-line px-5 py-10 text-center">
+      <p className="font-medium">Bilgiler alınamadı</p>
+      <p className="mt-1 mb-5 text-sm text-muted">Bağlantını kontrol edip yeniden dene.</p>
+      <button type="button" className={button.secondary} onClick={() => window.location.reload()}>
+        Yeniden dene
+      </button>
+    </div>
   );
 }

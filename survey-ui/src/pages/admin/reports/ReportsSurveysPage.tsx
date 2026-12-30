@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 
 import { listReportSurveys } from "../../../app/admin.reports.api";
 import { FilterTabs, Pagination, SearchInput } from "../../../components/controls";
-import { EmptyState, PageHeader, PageSkeleton, SurveyResultRow } from "../../../components/ui";
+import { EmptyState, LoadError, PageHeader, PageSkeleton, SurveyResultRow } from "../../../components/ui";
 import { errorMessage } from "../../../lib/errors";
 import { matches } from "../../../lib/search";
 import { usePaged } from "../../../lib/usePaged";
@@ -14,13 +14,17 @@ type Filter = "all" | "active" | "passive";
 export default function ReportsSurveysPage() {
   const [items, setItems] = useState<ReportSurveyListItemDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
   useEffect(() => {
     listReportSurveys({})
       .then(setItems)
-      .catch((err: unknown) => toast.error(errorMessage(err, "Sonuçlar alınamadı")))
+      .catch((err: unknown) => {
+        setFailed(true);
+        toast.error(errorMessage(err, "Sonuçlar alınamadı"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -30,6 +34,7 @@ export default function ReportsSurveysPage() {
   const { rows, page, totalPages, setPage } = usePaged(filtered);
 
   if (loading) return <PageSkeleton />;
+  if (failed) return <LoadError />;
 
   const active = items.filter((s) => s.isActive).length;
 

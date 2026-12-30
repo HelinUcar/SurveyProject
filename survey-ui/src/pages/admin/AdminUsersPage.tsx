@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 
 import { deleteUser, listUsers, type AdminUserDto } from "../../app/admin.users.api";
 import { ConfirmDelete, FilterTabs, Pagination, RowActions, SearchInput, SortHeader } from "../../components/controls";
-import { EmptyState, PageHeader, PageSkeleton, Table } from "../../components/ui";
+import { EmptyState, LoadError, PageHeader, PageSkeleton, Table } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatDate, timeOf } from "../../lib/format";
 import { matches } from "../../lib/search";
@@ -25,6 +25,7 @@ const COMPARE: Record<SortKey, (a: AdminUserDto, b: AdminUserDto) => number> = {
 export default function AdminUsersPage() {
   const [items, setItems] = useState<AdminUserDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "created", direction: "desc" });
@@ -33,7 +34,10 @@ export default function AdminUsersPage() {
   useEffect(() => {
     listUsers()
       .then(setItems)
-      .catch((err: unknown) => toast.error(errorMessage(err, "Kullanıcılar alınamadı")))
+      .catch((err: unknown) => {
+        setFailed(true);
+        toast.error(errorMessage(err, "Kullanıcılar alınamadı"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -64,6 +68,7 @@ export default function AdminUsersPage() {
   }
 
   if (loading) return <PageSkeleton />;
+  if (failed) return <LoadError />;
 
   const admins = items.filter((u) => u.role === "Admin").length;
 

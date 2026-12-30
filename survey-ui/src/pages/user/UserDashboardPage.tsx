@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import { getAssignedSurveys } from "../../app/surveys.api";
-import { EmptyState, PageHeader, PageSkeleton, StatStrip } from "../../components/ui";
+import { EmptyState, LoadError, PageHeader, PageSkeleton, StatStrip } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatDay, timeOf } from "../../lib/format";
 import { button, panel } from "../../lib/styles";
@@ -13,15 +13,20 @@ import type { AssignedSurvey } from "../../types/survey.types";
 export default function UserDashboardPage() {
   const [items, setItems] = useState<AssignedSurvey[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     getAssignedSurveys()
       .then(setItems)
-      .catch((err: unknown) => toast.error(errorMessage(err, "Anketler alınamadı")))
+      .catch((err: unknown) => {
+        setFailed(true);
+        toast.error(errorMessage(err, "Anketler alınamadı"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <PageSkeleton />;
+  if (failed) return <LoadError />;
 
   const waiting = items
     .filter((s) => !s.isCompleted && surveyStatus(s) === "open")

@@ -9,6 +9,7 @@ import { listAnswerTemplates } from "../../app/adminAnswerTemplates.api";
 import { listQuestions } from "../../app/adminQuestions.api";
 import {
   EmptyState,
+  LoadError,
   OptionBars,
   PageHeader,
   Skeleton,
@@ -32,6 +33,16 @@ function total(label: string, to: string, items: Array<{ createdAtUtc?: string }
   return { label, to, value: items.length, hint: added > 0 ? `Bu hafta +${added}` : "Bu hafta yeni yok" };
 }
 
+/** API sayfa başına en çok 200 kayıt verir; hepsi toplanana kadar istenir */
+async function submissionDates(surveyId: string) {
+  const dates: string[] = [];
+  for (let page = 1; ; page += 1) {
+    const { items, total } = await listSurveySubmissions(surveyId, { page, pageSize: 200 });
+    dates.push(...items.map((x) => x.submittedAtUtc));
+    if (items.length === 0 || dates.length >= total) return dates;
+  }
+}
+
 function DayTooltip({ active, payload }: { active?: boolean; payload?: ReadonlyArray<{ payload?: DayCount }> }) {
   const row = payload?.[0]?.payload;
   if (!active || !row) return null;
@@ -52,7 +63,7 @@ function DailyAnswers({ days }: { days: DayCount[] }) {
         {sum > 0 ? `Son 14 günde ${sum} cevap geldi.` : "Son 14 günde cevap gelmedi."}
       </p>
       <div className="mt-5 h-56">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 1 }}>
           <BarChart data={days} margin={{ top: 4, right: 0, bottom: 0, left: 0 }} accessibilityLayer>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
             <XAxis dataKey="day" tickFormatter={formatDay} tick={tick} tickLine={false} axisLine={false} minTickGap={28} />
@@ -103,6 +114,8 @@ export default function AdminDashboardPage() {
   const [surveys, setSurveys] = useState<ReportSurveyListItemDto[] | null>(null);
   const [surveyId, setSurveyId] = useState("");
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [failedSurveyId, setFailedSurveyId] = useState("");
 
   useEffect(() => {
     let ignore = false;
@@ -121,7 +134,7 @@ export default function AdminDashboardPage() {
       })
       .catch((err: unknown) => {
         if (ignore) return;
-        setSurveys([]);
+        setFailed(true);
         toast.error(errorMessage(err, "Genel bakış yüklenemedi"));
       });
     return () => {
@@ -132,12 +145,12 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!surveyId) return;
     let ignore = false;
-    Promise.all([getReportQuestionStats(surveyId), listSurveySubmissions(surveyId, { page: 1, pageSize: 5000 })])
-      .then(([questions, submissions]) => {
+    Promise.all([getReportQuestionStats(surveyId), submissionDates(surveyId)])
+      .then(([questions, dates]) => {
         if (ignore) return;
         const counts = new Map<string, number>();
-        for (const s of submissions.items ?? []) {
-          const key = dayKey(s.submittedAtUtc);
+        for (const date of dates) {
+          const key = dayKey(date);
           counts.set(key, (counts.get(key) ?? 0) + 1);
         }
         setDetail({
@@ -147,12 +160,16 @@ export default function AdminDashboardPage() {
         });
       })
       .catch((err: unknown) => {
-        if (!ignore) toast.error(errorMessage(err, "Anketin ayrıntısı alınamadı"));
+        if (ignore) return;
+        setFailedSurveyId(surveyId);
+        toast.error(errorMessage(err, "Anketin ayrıntısı alınamadı"));
       });
     return () => {
       ignore = true;
     };
   }, [surveyId]);
+
+  if (failed) return <LoadError />;
 
   return (
     <div className="space-y-10">
@@ -211,6 +228,8 @@ export default function AdminDashboardPage() {
                 <DailyAnswers days={detail.days} />
                 <AnswerDistribution key={surveyId} questions={detail.questions} />
               </div>
+            ) : failedSurveyId === surveyId ? (
+              <p className="text-sm text-muted">Bu anketin ayrıntısı alınamadı.</p>
             ) : (
               <Skeleton className="h-72" />
             )}

@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 
 import { getAssignedSurveys } from "../../app/surveys.api";
 import { FilterTabs, SearchInput, SortHeader } from "../../components/controls";
-import { EmptyState, PageHeader, PageSkeleton, StatusBadge, Table } from "../../components/ui";
+import { EmptyState, LoadError, PageHeader, PageSkeleton, StatusBadge, Table } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatDate, timeOf } from "../../lib/format";
 import { matches } from "../../lib/search";
@@ -30,6 +30,7 @@ const COMPARE: Record<SortKey, (a: AssignedSurvey, b: AssignedSurvey) => number>
 export default function AssignedSurveysPage() {
   const [items, setItems] = useState<AssignedSurvey[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "assigned", direction: "asc" });
@@ -37,11 +38,15 @@ export default function AssignedSurveysPage() {
   useEffect(() => {
     getAssignedSurveys()
       .then(setItems)
-      .catch((err: unknown) => toast.error(errorMessage(err, "Anketler alınamadı")))
+      .catch((err: unknown) => {
+        setFailed(true);
+        toast.error(errorMessage(err, "Anketler alınamadı"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <PageSkeleton />;
+  if (failed) return <LoadError />;
 
   const count = (status: Filter) => items.filter((s) => statusOf(s) === status).length;
   const rows = items

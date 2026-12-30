@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 
 import { deleteAdminSurvey, listAdminSurveys, type SurveyListItemDto } from "../../app/adminSurveys.api";
 import { ConfirmDelete, FilterTabs, Pagination, RowActions, SearchInput } from "../../components/controls";
-import { EmptyState, PageHeader, PageSkeleton, StatusBadge, Table } from "../../components/ui";
+import { EmptyState, LoadError, PageHeader, PageSkeleton, StatusBadge, Table } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatDate } from "../../lib/format";
 import { matches } from "../../lib/search";
@@ -17,6 +17,7 @@ type Filter = "all" | "active" | "passive";
 export default function AdminSurveysPage() {
   const [items, setItems] = useState<SurveyListItemDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [deleting, setDeleting] = useState<SurveyListItemDto | null>(null);
@@ -24,7 +25,10 @@ export default function AdminSurveysPage() {
   useEffect(() => {
     listAdminSurveys()
       .then(setItems)
-      .catch((err: unknown) => toast.error(errorMessage(err, "Anketler alınamadı")))
+      .catch((err: unknown) => {
+        setFailed(true);
+        toast.error(errorMessage(err, "Anketler alınamadı"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -44,6 +48,7 @@ export default function AdminSurveysPage() {
   }
 
   if (loading) return <PageSkeleton />;
+  if (failed) return <LoadError />;
 
   const active = items.filter((s) => s.isActive).length;
 

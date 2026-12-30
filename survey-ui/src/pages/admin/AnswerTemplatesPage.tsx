@@ -8,7 +8,7 @@ import {
   type AnswerTemplateDto,
 } from "../../app/adminAnswerTemplates.api";
 import { ConfirmDelete, Pagination, RowActions, SearchInput } from "../../components/controls";
-import { EmptyState, PageHeader, PageSkeleton, Table } from "../../components/ui";
+import { EmptyState, LoadError, PageHeader, PageSkeleton, Table } from "../../components/ui";
 import { errorMessage } from "../../lib/errors";
 import { formatDate } from "../../lib/format";
 import { matches } from "../../lib/search";
@@ -22,13 +22,17 @@ function optionTexts(t: AnswerTemplateDto) {
 export default function AnswerTemplatesPage() {
   const [items, setItems] = useState<AnswerTemplateDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<AnswerTemplateDto | null>(null);
 
   useEffect(() => {
     listAnswerTemplates()
       .then(setItems)
-      .catch((err: unknown) => toast.error(errorMessage(err, "Şablonlar alınamadı")))
+      .catch((err: unknown) => {
+        setFailed(true);
+        toast.error(errorMessage(err, "Şablonlar alınamadı"));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -46,6 +50,7 @@ export default function AnswerTemplatesPage() {
   }
 
   if (loading) return <PageSkeleton />;
+  if (failed) return <LoadError />;
 
   return (
     <div className="space-y-6">
