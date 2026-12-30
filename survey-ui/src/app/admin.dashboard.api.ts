@@ -34,8 +34,7 @@ export async function getAdminDashboardCounts(): Promise<CountSummary> {
     safeCount(() => api.get("/admin/users")),
     safeCount(() => api.get("/admin/answer-templates")),
     safeCount(() => api.get("/admin/questions")),
-    // bazen sende /api/admin/surveys idi:
-    safeCount(() => api.get("/api/admin/surveys").catch(() => api.get("/admin/surveys"))),
+    safeCount(() => api.get("/admin/surveys")),
   ]);
 
   return { totalUsers, totalTemplates, totalQuestions, totalSurveys };

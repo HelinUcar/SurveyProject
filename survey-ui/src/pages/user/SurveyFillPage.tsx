@@ -202,19 +202,6 @@ export default function SurveyFillPage() {
     try {
       setSubmitting(true);
 
-      // ⚠️ Submit endpoint ve payload’ı henüz paylaşmadın.
-      // En olası payload: questionId + selectedOptionId / text
-      const payload = {
-        surveyId: survey.surveyId,
-        answers: survey.questions.map((q) => {
-          const value = answers[q.questionId] ?? "";
-          return q.kind === "SingleChoice"
-            ? { questionId: q.questionId, optionId: value } // tek seçim
-            : { questionId: q.questionId, text: value }; // metin
-        }),
-      };
-
-      // ⚠️ Bu endpoint’i sende nasıl ise ona göre netleştireceğiz.
       await api.post(`/user/surveys/${survey.surveyId}/submit`, {
         answers: survey.questions.map((q) => ({
           questionId: q.questionId,

@@ -7,8 +7,8 @@ POST http://localhost:5096/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "helinduyguucar@gmail.com",
-  "password": "123456"
+  "email": "admin@example.com",
+  "password": "<your-admin-password>"
 }
 
 > {% client.global.set("token", response.body.token); %}
@@ -19,8 +19,8 @@ POST http://localhost:5096/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "helinduyguucagmail.com",
-  "password": "123456"
+  "email": "adminexample.com",
+  "password": "<your-admin-password>"
 }
 
 ###
@@ -29,8 +29,8 @@ POST http://localhost:5096/api/auth/login
 Content-Type: application/json
 
 {
-  "email": "helinduyguucar@gmail.com",
-  "password": "123456788"
+  "email": "admin@example.com",
+  "password": "<your-admin-password>"
 }
 
 ###

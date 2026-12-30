@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+
+# Local database and settings
+*.db
+*.db-shm
+*.db-wal
+appsettings.Local.json
+
+# Front end
+node_modules/
+dist/
+.env
+.env.local
+
+# Editors and systems
+.idea/
+.vscode/
+.DS_Store

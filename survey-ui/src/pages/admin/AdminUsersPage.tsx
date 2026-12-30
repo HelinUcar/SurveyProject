@@ -26,7 +26,6 @@ export default function AdminUsersPage() {
   const pageSize = 5;
 
   function reload() {
-    setLoading(true);
     listUsers()
       .then(setItems)
       .catch((err: unknown) => {
@@ -42,7 +41,6 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const rows = useMemo(() => {
@@ -80,11 +78,8 @@ export default function AdminUsersPage() {
     return rows.slice(start, start + pageSize);
   }, [rows, pageSafe]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [q, filterRole, sortKey, sortDir]);
-
   function toggleSort(key: SortKey) {
+    setPage(1);
     if (sortKey !== key) {
       setSortKey(key);
       setSortDir("asc");
@@ -138,7 +133,10 @@ export default function AdminUsersPage() {
               <button
                 key={r}
                 type="button"
-                onClick={() => setFilterRole(r)}
+                onClick={() => {
+                  setFilterRole(r);
+                  setPage(1);
+                }}
                 className={`rounded-lg px-3 py-2 text-sm ${
                   filterRole === r
                     ? "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100"
@@ -153,7 +151,10 @@ export default function AdminUsersPage() {
           <div className="relative w-full sm:w-80">
             <input
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
               placeholder="Ara: email"
               className="w-full rounded-lg border border-gray-200/60 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-300"
             />

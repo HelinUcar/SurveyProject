@@ -15,8 +15,8 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
 
-  const [email, setEmail] = useState("helinduyguucar@gmail.com");
-  const [password, setPassword] = useState("123456");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
@@ -34,8 +34,8 @@ export default function LoginPage() {
       toast.success("Giriş başarılı");
 
       navigate("/", { replace: true });
-    } catch (err: any) {
-      const apiError = err?.response?.data as ApiError | undefined;
+    } catch (err: unknown) {
+      const apiError = (err as { response?: { data?: ApiError } })?.response?.data;
 
       if (apiError?.code === "ValidationError") {
         setFieldErrors(apiError.errors ?? {});
