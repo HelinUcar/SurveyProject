@@ -13,8 +13,12 @@ public static class AdminSeed
     //seed işlemini yapan metot
     public static async Task SeedAsync(AppDbContext context, IConfiguration config)
     {
-        var email = config["SeedAdmin:Email"] ?? "helinduyguucar@gmail.com";
-        var password = config["SeedAdmin:Password"] ?? "123456";
+        var email = config["SeedAdmin:Email"];
+        var password = config["SeedAdmin:Password"];
+        //bilgiler verilmediyse admin oluşturma
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password)) return;
+        email = email.Trim().ToLowerInvariant();
+
         //admin zaten varsa hiçbir şey yapma
         var adminExists = await context.Users.AnyAsync(u => u.Email == email);
         if (adminExists) return;
@@ -25,7 +29,7 @@ public static class AdminSeed
         //admin bilgileri
         var admin = new User
         {
-            Email = email.Trim().ToLowerInvariant(),
+            Email = email,
             Role = UserRole.Admin
         };
 

@@ -63,6 +63,10 @@ builder.Services.AddScoped<AdminReportService>();
 
 
 
+// Gizli anahtar kodda durmaz; user-secrets ya da ortam değişkeninden gelir
+if (string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Key"]))
+    throw new InvalidOperationException("Jwt:Key is missing. Set it with 'dotnet user-secrets' (see README).");
+
 // JWT TOKEN URETIM SERVISI
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -108,6 +112,7 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
 
+    await db.Database.MigrateAsync(); // veritabanı yoksa oluşturur, bekleyen migration'ları uygular
     await AdminSeed.SeedAsync(db, config);
 }
 

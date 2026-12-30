@@ -235,7 +235,7 @@ export default function AdminDashboardPage() {
 
       // 2) surveys list (admin)
       const sList = await listAdminSurveys(); // sende olmalı
-      const mapped: SurveyListItem[] = sList.map((x: any) => ({
+      const mapped: SurveyListItem[] = sList.map((x: { id: string; title?: string; createdAtUtc?: string }) => ({
         id: String(x.id),
         title: String(x.title ?? "Survey"),
         createdAtUtc:
@@ -276,7 +276,7 @@ export default function AdminDashboardPage() {
 
       function bump(
         list: Array<{ createdAtUtc?: string }>,
-        key: keyof (typeof init)[number]
+        key: "users" | "templates" | "questions" | "surveys"
       ) {
         for (const item of list) {
           if (!item.createdAtUtc) continue;
@@ -336,12 +336,10 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     void loadDashboard();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     void loadSurveyDependent(selectedSurveyId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSurveyId]);
 
   const kpis = useMemo(() => {

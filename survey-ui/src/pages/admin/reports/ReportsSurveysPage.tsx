@@ -65,11 +65,6 @@ export default function ReportsSurveysPage() {
     }
   }
 
-  // İlk load
-  useEffect(() => {
-    void load({ search, isActive });
-  }, []);
-
   useEffect(() => {
     const t = window.setTimeout(() => {
       void load({ search, isActive });

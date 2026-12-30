@@ -40,8 +40,9 @@ export default function UserDashboardPage() {
       try {
         const data = await getAssignedSurveys();
         setItems(data);
-      } catch (err: any) {
-        toast.error(err?.api?.message ?? err?.message ?? 'Anketler alınamadı');
+      } catch (err: unknown) {
+        const e = err as { response?: { data?: { message?: string } }; message?: string };
+        toast.error(e?.response?.data?.message ?? e?.message ?? 'Anketler alınamadı');
       } finally {
         setLoading(false);
       }

@@ -32,8 +32,8 @@ export default function SurveysPage() {
   useEffect(() => {
     listAdminSurveys()
       .then(setItems)
-      .catch((err: any) =>
-        toast.error(err?.response?.data?.message ?? "Anketler alınamadı")
+      .catch((err: unknown) =>
+        toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Anketler alınamadı")
       )
       .finally(() => setLoading(false));
   }, []);
@@ -82,8 +82,8 @@ export default function SurveysPage() {
       await deleteAdminSurvey(id);
       setItems((prev) => prev.filter((x) => x.id !== id));
       toast.success("Silindi");
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message ?? "Silme başarısız");
+    } catch (err: unknown) {
+      toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Silme başarısız");
     }
   }
 

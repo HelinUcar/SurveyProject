@@ -67,6 +67,25 @@ function StatusPills({ s }: { s: AssignedSurvey }) {
   );
 }
 
+const SortIcon = ({ active }: { active: boolean }) => (
+  <span className={active ? "text-gray-600" : "text-gray-300"}>
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
+      <path
+        d="M8 10l4-4 4 4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M16 14l-4 4-4-4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  </span>
+);
+
 export default function AssignedSurveysPage() {
   const [items, setItems] = useState<AssignedSurvey[]>([]);
   const [loading, setLoading] = useState(true);
@@ -186,25 +205,6 @@ export default function AssignedSurveysPage() {
     }
     setSortDir((d) => (d === "asc" ? "desc" : "asc"));
   }
-
-  const SortIcon = ({ active }: { active: boolean }) => (
-    <span className={active ? "text-gray-600" : "text-gray-300"}>
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none">
-        <path
-          d="M8 10l4-4 4 4"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M16 14l-4 4-4-4"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      </svg>
-    </span>
-  );
 
   if (loading) return <div className="text-sm text-gray-600">Yükleniyor...</div>;
 

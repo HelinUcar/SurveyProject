@@ -148,8 +148,8 @@ export default function SurveyFormPage() {
         const [qs, us] = await Promise.all([listQuestions(), listUsers()]);
         setQuestions(qs);
         setUsers(us);
-      } catch (err: any) {
-        toast.error(err?.response?.data?.message ?? "Veriler alınamadı");
+      } catch (err: unknown) {
+        toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Veriler alınamadı");
       } finally {
         setLoading(false);
       }
@@ -174,8 +174,8 @@ export default function SurveyFormPage() {
           questionIds: (d.questions ?? []).map((x) => x.questionId),
           userIds: d.assignedUserIds ?? [],
         });
-      } catch (err: any) {
-        toast.error(err?.response?.data?.message ?? "Anket bulunamadı");
+      } catch (err: unknown) {
+        toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Anket bulunamadı");
       }
     })();
   }, [isEdit, id]);
@@ -324,9 +324,10 @@ export default function SurveyFormPage() {
       await createAdminSurvey(payload);
       toast.success("Oluşturuldu");
       navigate(`/admin/surveys`, { replace: true });
-    } catch (err: any) {
-      console.log(err.response.data);
-      const data = err?.response?.data;
+    } catch (err: unknown) {
+      const data = (err as {
+        response?: { data?: { message?: string; errors?: Record<string, string[]> } };
+      })?.response?.data;
       const firstFieldError =
         data?.errors && typeof data.errors === "object"
           ? (Object.values(data.errors)[0] as string[] | undefined)?.[0]
