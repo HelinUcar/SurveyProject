@@ -1,227 +1,137 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 
-import {
-  deleteAdminSurvey,
-  listAdminSurveys,
-  type SurveyListItemDto,
-} from "../../app/adminSurveys.api";
+import { deleteAdminSurvey, listAdminSurveys, type SurveyListItemDto } from "../../app/adminSurveys.api";
+import { ConfirmDelete, FilterTabs, Pagination, RowActions, SearchInput } from "../../components/controls";
+import { EmptyState, PageHeader, PageSkeleton, StatusBadge, Table } from "../../components/ui";
+import { errorMessage } from "../../lib/errors";
+import { formatDate } from "../../lib/format";
+import { matches } from "../../lib/search";
+import { button } from "../../lib/styles";
+import { surveyStatus } from "../../lib/survey-status";
+import { usePaged } from "../../lib/usePaged";
 
-function formatDate(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleDateString("tr-TR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
+type Filter = "all" | "active" | "passive";
 
-export default function SurveysPage() {
+export default function AdminSurveysPage() {
   const [items, setItems] = useState<SurveyListItemDto[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Search
-  const [q, setQ] = useState("");
-
-  // Pagination
-  const [page, setPage] = useState(1);
-  const pageSize = 5;
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [deleting, setDeleting] = useState<SurveyListItemDto | null>(null);
 
   useEffect(() => {
     listAdminSurveys()
       .then(setItems)
-      .catch((err: unknown) =>
-        toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Anketler alınamadı")
-      )
+      .catch((err: unknown) => toast.error(errorMessage(err, "Anketler alınamadı")))
       .finally(() => setLoading(false));
   }, []);
 
-  const stats = useMemo(() => {
-    const total = items.length;
-    const active = items.filter((x) => x.isActive).length;
-    return { total, active };
-  }, [items]);
+  const filtered = items.filter(
+    (s) => (filter === "all" || s.isActive === (filter === "active")) && matches(search, s.title)
+  );
+  const { rows, page, totalPages, setPage } = usePaged(filtered);
 
-  const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    if (!query) return items;
-
-    return items.filter((s) => {
-      const title = (s.title ?? "").toLowerCase();
-      const activeText = s.isActive ? "aktif" : "pasif";
-      // İstersen ID ile de aratabilirsin:
-      const id = (s.id ?? "").toLowerCase();
-      return (
-        title.includes(query) ||
-        activeText.includes(query) ||
-        id.includes(query)
-      );
-    });
-  }, [items, q]);
-
-  const total = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const pageSafe = Math.min(Math.max(1, page), totalPages);
-
-  const pagedRows = useMemo(() => {
-    const start = (pageSafe - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, pageSafe]);
-
-  const from = total === 0 ? 0 : (pageSafe - 1) * pageSize + 1;
-  const to = total === 0 ? 0 : Math.min(pageSafe * pageSize, total);
-
-  async function onDelete(id: string) {
-    // eslint: window.confirm ok
-    const ok = window.confirm("Bu anket silinsin mi?");
-    if (!ok) return;
-
+  async function onDelete(survey: SurveyListItemDto) {
     try {
-      await deleteAdminSurvey(id);
-      setItems((prev) => prev.filter((x) => x.id !== id));
-      toast.success("Silindi");
+      await deleteAdminSurvey(survey.id);
+      setItems((prev) => prev.filter((x) => x.id !== survey.id));
+      toast.success("Anket silindi");
     } catch (err: unknown) {
-      toast.error((err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Silme başarısız");
+      toast.error(errorMessage(err, "Anket silinemedi"));
     }
   }
 
-  if (loading)
-    return <div className="text-sm text-gray-600">Yükleniyor...</div>;
+  if (loading) return <PageSkeleton />;
+
+  const active = items.filter((s) => s.isActive).length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Anketler</h1>
-          <p className="mt-1 text-sm text-gray-600">
-            Toplam: <span className="font-medium">{stats.total}</span> · Aktif:{" "}
-            <span className="font-medium">{stats.active}</span>
-          </p>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Anketler"
+        description="Anketleri hazırla, tarih aralığı ver ve kişilere ata."
+        action={
+          <Link to="/admin/surveys/new" className={button.primary}>
+            Yeni anket
+          </Link>
+        }
+      />
 
-        <Link
-          to="/admin/surveys/new"
-          className="inline-flex items-center rounded-lg bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-800"
-        >
-          Yeni Anket
-        </Link>
-      </div>
-
-      {/* Search */}
-      <div className="rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm">
-        <input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(1); // arama değişince sayfayı başa al
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <FilterTabs
+          label="Duruma göre süz"
+          value={filter}
+          onChange={(value) => {
+            setFilter(value);
+            setPage(1);
           }}
-          placeholder="Ara: başlık / aktif-pasif"
-          className="w-full rounded-lg border border-gray-200/60 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-300"
+          options={[
+            { value: "all", label: "Tümü", count: items.length },
+            { value: "active", label: "Aktif", count: active },
+            { value: "passive", label: "Pasif", count: items.length - active },
+          ]}
+        />
+        <SearchInput
+          label="Anket ara"
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
         />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200/60 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-50 text-gray-600">
-              <tr className="border-b border-gray-200/60">
-                <th className="px-4 py-3 text-left font-medium">Başlık</th>
-                <th className="px-4 py-3 text-left font-medium">Başlangıç</th>
-                <th className="px-4 py-3 text-left font-medium">Bitiş</th>
-                <th className="px-4 py-3 text-left font-medium">Aktif</th>
-                <th className="px-4 py-3 text-right font-medium">İşlem</th>
-              </tr>
-            </thead>
+      {rows.length === 0 ? (
+        <EmptyState>{items.length === 0 ? "Henüz anket yok." : "Aramana uyan anket yok."}</EmptyState>
+      ) : (
+        <Table
+          head={
+            <>
+              <th>Anket</th>
+              <th>Başlangıç</th>
+              <th>Bitiş</th>
+              <th>Durum</th>
+              <th>
+                <span className="sr-only">İşlem</span>
+              </th>
+            </>
+          }
+        >
+          {rows.map((s) => (
+            <tr key={s.id}>
+              <td>
+                <div className="font-medium break-words">{s.title}</div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted sm:hidden">
+                  <StatusBadge status={surveyStatus(s)} />
+                  <span>
+                    {formatDate(s.startAtUtc)} – {formatDate(s.endAtUtc)}
+                  </span>
+                </div>
+              </td>
+              <td className="hidden whitespace-nowrap sm:table-cell">{formatDate(s.startAtUtc)}</td>
+              <td className="hidden whitespace-nowrap sm:table-cell">{formatDate(s.endAtUtc)}</td>
+              <td className="hidden sm:table-cell">
+                <StatusBadge status={surveyStatus(s)} />
+              </td>
+              <td>
+                <RowActions name={s.title} editTo={`/admin/surveys/${s.id}`} onDelete={() => setDeleting(s)} />
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Pagination page={page} totalPages={totalPages} onChange={setPage} />
 
-            <tbody className="divide-y divide-gray-200/60">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td className="px-4 py-6 text-gray-600" colSpan={5}>
-                    Kayıt yok.
-                  </td>
-                </tr>
-              ) : (
-                pagedRows.map((s) => (
-                  <tr key={s.id} className="hover:bg-gray-50/60">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">{s.title}</div>
-                      <div className="mt-1 text-xs text-gray-500">
-                        Oluşturma: {formatDate(s.createdAtUtc)}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {formatDate(s.startAtUtc)}
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {formatDate(s.endAtUtc)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs ring-1 ${
-                          s.isActive
-                            ? "bg-green-50 text-green-700 ring-green-100"
-                            : "bg-gray-50 text-gray-700 ring-gray-100"
-                        }`}
-                      >
-                        {s.isActive ? "Aktif" : "Pasif"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <Link
-                          to={`/admin/surveys/${s.id}`}
-                          className="rounded-lg bg-white px-3 py-2 text-sm text-gray-900 ring-1 ring-gray-200 hover:bg-gray-50"
-                        >
-                          Düzenle
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => onDelete(s.id)}
-                          className="rounded-lg bg-white px-3 py-2 text-sm text-red-700 ring-1 ring-red-100 hover:bg-red-50"
-                        >
-                          Sil
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Footer / Pagination */}
-        <div className="flex items-center justify-between gap-3 border-t border-gray-200/60 px-4 py-3 text-sm">
-          <div className="text-gray-600">
-            <span className="font-medium">{from}</span>–<span className="font-medium">{to}</span>{" "}
-            / <span className="font-medium">{total}</span> kayıt • Sayfa{" "}
-            <span className="font-medium">{pageSafe}</span> /{" "}
-            <span className="font-medium">{totalPages}</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={pageSafe <= 1}
-              className="rounded-lg bg-white px-3 py-2 text-sm text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Önceki
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={pageSafe >= totalPages}
-              className="rounded-lg bg-white px-3 py-2 text-sm text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Sonraki
-            </button>
-          </div>
-        </div>
-      </div>
+      {deleting ? (
+        <ConfirmDelete
+          title="Anketi sil"
+          name={deleting.title}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => void onDelete(deleting)}
+        />
+      ) : null}
     </div>
   );
 }

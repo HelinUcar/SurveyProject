@@ -1,257 +1,150 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import { deleteUser, listUsers, type AdminUserDto } from "../../app/admin.users.api";
+import { ConfirmDelete, FilterTabs, Pagination, RowActions, SearchInput, SortHeader } from "../../components/controls";
+import { EmptyState, PageHeader, PageSkeleton, Table } from "../../components/ui";
+import { errorMessage } from "../../lib/errors";
+import { formatDate, timeOf } from "../../lib/format";
+import { matches } from "../../lib/search";
+import { button } from "../../lib/styles";
+import { usePaged } from "../../lib/usePaged";
 
-type SortKey = "email" | "role" | "createdAtUtc";
-type SortDir = "asc" | "desc";
+type SortKey = "email" | "role" | "created";
+type Filter = "all" | AdminUserDto["role"];
 
-function formatDate(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
+const ROLE_LABEL: Record<AdminUserDto["role"], string> = { Admin: "Yönetici", User: "Kullanıcı" };
+
+const COMPARE: Record<SortKey, (a: AdminUserDto, b: AdminUserDto) => number> = {
+  email: (a, b) => a.email.localeCompare(b.email, "tr"),
+  role: (a, b) => ROLE_LABEL[a.role].localeCompare(ROLE_LABEL[b.role], "tr"),
+  created: (a, b) => timeOf(a.createdAtUtc) - timeOf(b.createdAtUtc),
+};
 
 export default function AdminUsersPage() {
   const [items, setItems] = useState<AdminUserDto[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const [q, setQ] = useState("");
-  const [filterRole, setFilterRole] = useState<"all" | "Admin" | "User">("all");
-  const [sortKey, setSortKey] = useState<SortKey>("createdAtUtc");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
-
-  const [page, setPage] = useState(1);
-  const pageSize = 5;
-
-  function reload() {
-    listUsers()
-      .then(setItems)
-      .catch((err: unknown) => {
-        const e = err as {
-          response?: { data?: { message?: string } };
-          api?: { message?: string };
-          message?: string;
-        };
-        toast.error(e.response?.data?.message ?? e.api?.message ?? e.message ?? "Kullanıcılar alınamadı");
-      })
-      .finally(() => setLoading(false));
-  }
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "created", direction: "desc" });
+  const [deleting, setDeleting] = useState<AdminUserDto | null>(null);
 
   useEffect(() => {
-    reload();
+    listUsers()
+      .then(setItems)
+      .catch((err: unknown) => toast.error(errorMessage(err, "Kullanıcılar alınamadı")))
+      .finally(() => setLoading(false));
   }, []);
 
-  const rows = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    let data = items;
+  const filtered = items
+    .filter((u) => (filter === "all" || u.role === filter) && matches(search, u.email))
+    .sort((a, b) => COMPARE[sort.key](a, b) * (sort.direction === "asc" ? 1 : -1));
+  const { rows, page, totalPages, setPage } = usePaged(filtered);
 
-    if (filterRole !== "all") data = data.filter((x) => x.role === filterRole);
-
-    if (query) {
-      data = data.filter((x) => (x.email ?? "").toLowerCase().includes(query));
-    }
-
-    const dir = sortDir === "asc" ? 1 : -1;
-
-    return [...data].sort((a, b) => {
-      switch (sortKey) {
-        case "email":
-          return (a.email ?? "").localeCompare(b.email ?? "") * dir;
-        case "role":
-          return (a.role ?? "").localeCompare(b.role ?? "") * dir;
-        case "createdAtUtc":
-          return (new Date(a.createdAtUtc).getTime() - new Date(b.createdAtUtc).getTime()) * dir;
-        default:
-          return 0;
-      }
-    });
-  }, [items, q, filterRole, sortKey, sortDir]);
-
-  const total = rows.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const pageSafe = Math.min(page, totalPages);
-
-  const pagedRows = useMemo(() => {
-    const start = (pageSafe - 1) * pageSize;
-    return rows.slice(start, start + pageSize);
-  }, [rows, pageSafe]);
-
-  function toggleSort(key: SortKey) {
-    setPage(1);
-    if (sortKey !== key) {
-      setSortKey(key);
-      setSortDir("asc");
-      return;
-    }
-    setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+  function sortProps(key: SortKey) {
+    const active = sort.key === key;
+    return {
+      direction: active ? sort.direction : undefined,
+      onClick: () => {
+        setSort({ key, direction: active && sort.direction === "asc" ? "desc" : "asc" });
+        setPage(1);
+      },
+    } as const;
   }
 
-  async function onDelete(u: AdminUserDto) {
-    const ok = window.confirm(`"${u.email}" kullanıcısı silinsin mi?`);
-    if (!ok) return;
-
+  async function onDelete(user: AdminUserDto) {
     try {
-      await deleteUser(u.id);
+      await deleteUser(user.id);
+      setItems((prev) => prev.filter((x) => x.id !== user.id));
       toast.success("Kullanıcı silindi");
-      reload();
     } catch (err: unknown) {
-      const e = err as {
-        response?: { data?: { message?: string } };
-        api?: { message?: string };
-        message?: string;
-      };
-      toast.error(e.response?.data?.message ?? e.api?.message ?? e.message ?? "Silme başarısız");
+      toast.error(errorMessage(err, "Kullanıcı silinemedi"));
     }
   }
 
-  if (loading) return <div className="text-sm text-gray-600">Yükleniyor...</div>;
+  if (loading) return <PageSkeleton />;
+
+  const admins = items.filter((u) => u.role === "Admin").length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Kullanıcılar</h1>
-          <p className="mt-1 text-sm text-gray-600">
-            Toplam: <span className="font-medium">{total}</span>
-          </p>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Kullanıcılar"
+        description="Kullanıcılar anket doldurur, yöneticiler anket hazırlar."
+        action={
+          <Link to="/admin/users/new" className={button.primary}>
+            Yeni kullanıcı
+          </Link>
+        }
+      />
 
-        <Link
-          to="/admin/users/new"
-          className="inline-flex items-center rounded-lg bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-800"
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <FilterTabs
+          label="Role göre süz"
+          value={filter}
+          onChange={(value) => {
+            setFilter(value);
+            setPage(1);
+          }}
+          options={[
+            { value: "all", label: "Tümü", count: items.length },
+            { value: "User", label: "Kullanıcı", count: items.length - admins },
+            { value: "Admin", label: "Yönetici", count: admins },
+          ]}
+        />
+        <SearchInput
+          label="E-posta ara"
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+        />
+      </div>
+
+      {rows.length === 0 ? (
+        <EmptyState>Aramana uyan kullanıcı yok.</EmptyState>
+      ) : (
+        <Table
+          head={
+            <>
+              <SortHeader {...sortProps("email")}>E-posta</SortHeader>
+              <SortHeader {...sortProps("role")}>Rol</SortHeader>
+              <SortHeader {...sortProps("created")}>Eklendi</SortHeader>
+              <th>
+                <span className="sr-only">İşlem</span>
+              </th>
+            </>
+          }
         >
-          Yeni Kullanıcı
-        </Link>
-      </div>
+          {rows.map((u) => (
+            <tr key={u.id}>
+              <td>
+                <div className="font-medium break-all">{u.email}</div>
+                <div className="mt-0.5 text-xs text-muted sm:hidden">
+                  {ROLE_LABEL[u.role]} · {formatDate(u.createdAtUtc)}
+                </div>
+              </td>
+              <td className="hidden sm:table-cell">{ROLE_LABEL[u.role]}</td>
+              <td className="hidden whitespace-nowrap sm:table-cell">{formatDate(u.createdAtUtc)}</td>
+              <td>
+                <RowActions name={u.email} editTo={`/admin/users/${u.id}`} onDelete={() => setDeleting(u)} />
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <Pagination page={page} totalPages={totalPages} onChange={setPage} />
 
-      <div className="rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex gap-2">
-            {(["all", "Admin", "User"] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => {
-                  setFilterRole(r);
-                  setPage(1);
-                }}
-                className={`rounded-lg px-3 py-2 text-sm ${
-                  filterRole === r
-                    ? "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100"
-                    : "bg-white text-gray-700 hover:bg-gray-50 ring-1 ring-gray-100"
-                }`}
-              >
-                {r === "all" ? "Tümü" : r}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full sm:w-80">
-            <input
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Ara: email"
-              className="w-full rounded-lg border border-gray-200/60 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-300"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-gray-200/60 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-50 text-gray-600">
-              <tr className="border-b border-gray-200/60">
-                <th className="px-4 py-3 text-left font-medium">
-                  <button type="button" onClick={() => toggleSort("email")} className="hover:text-gray-900">
-                    Email
-                  </button>
-                </th>
-                <th className="px-4 py-3 text-left font-medium">
-                  <button type="button" onClick={() => toggleSort("role")} className="hover:text-gray-900">
-                    Role
-                  </button>
-                </th>
-                <th className="px-4 py-3 text-left font-medium">
-                  <button type="button" onClick={() => toggleSort("createdAtUtc")} className="hover:text-gray-900">
-                    Oluşturma
-                  </button>
-                </th>
-                <th className="px-4 py-3 text-right font-medium">İşlem</th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-gray-200/60">
-              {pagedRows.length === 0 ? (
-                <tr>
-                  <td className="px-4 py-6 text-gray-600" colSpan={4}>
-                    Kriterlere uygun kullanıcı bulunamadı.
-                  </td>
-                </tr>
-              ) : (
-                pagedRows.map((u) => (
-                  <tr key={u.id} className="hover:bg-gray-50/60">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">{u.email}</div>
-                      <div className="mt-1 text-xs text-gray-500">ID: {u.id}</div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">{u.role}</td>
-                    <td className="px-4 py-3 text-gray-700">{formatDate(u.createdAtUtc)}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex gap-2">
-                        <Link
-                          to={`/admin/users/${u.id}`}
-                          className="rounded-lg bg-white px-3 py-2 text-sm text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50"
-                        >
-                          Düzenle
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => onDelete(u)}
-                          className="rounded-lg bg-white px-3 py-2 text-sm text-red-700 ring-1 ring-red-200 hover:bg-red-50"
-                        >
-                          Sil
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-gray-200/60 px-4 py-3 text-sm">
-          <div className="text-gray-600">
-            Sayfa <span className="font-medium">{pageSafe}</span> /{" "}
-            <span className="font-medium">{totalPages}</span>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={pageSafe <= 1}
-              className="rounded-lg bg-white px-3 py-2 text-sm text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
-            >
-              Önceki
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={pageSafe >= totalPages}
-              className="rounded-lg bg-white px-3 py-2 text-sm text-gray-700 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
-            >
-              Sonraki
-            </button>
-          </div>
-        </div>
-      </div>
+      {deleting ? (
+        <ConfirmDelete
+          title="Kullanıcıyı sil"
+          name={deleting.email}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => void onDelete(deleting)}
+        />
+      ) : null}
     </div>
   );
 }

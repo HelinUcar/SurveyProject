@@ -1,313 +1,143 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import { api } from "../../app/api";
+import { BackLink } from "../../components/controls";
+import { EmptyState, Meter, PageHeader, PageSkeleton } from "../../components/ui";
+import { errorMessage, firstErrorMessage } from "../../lib/errors";
+import { formatDate } from "../../lib/format";
+import { button } from "../../lib/styles";
 
-type OptionApi = {
-  id: string;
-  text: string;
-  order: number;
-};
-
-type QuestionApi = {
-  order: number;
-  questionId: string;
-  text: string;
-  options?: OptionApi[];
-};
-
-type SurveyDetailApi = {
-  id: string;
-  title: string;
-  description?: string | null;
-  startAtUtc?: string;
-  endAtUtc?: string;
-  isActive: boolean;
-  questions: QuestionApi[];
-};
-
-type Option = {
-  optionId: string;
-  text: string;
-  order: number;
-};
-
-type Question =
-  | {
-      kind: "SingleChoice";
-      order: number;
-      questionId: string;
-      text: string;
-      options: Option[];
-    }
-  | {
-      kind: "Text";
-      order: number;
-      questionId: string;
-      text: string;
-    };
-
+type Option = { id: string; text: string; order: number };
+type Question = { questionId: string; order: number; text: string; options: Option[] };
 type SurveyDetail = {
-  surveyId: string;
+  id: string;
   title: string;
   description?: string | null;
-  startAtUtc?: string;
-  endAtUtc?: string;
-  isActive: boolean;
+  endAtUtc: string;
   questions: Question[];
 };
 
-// Tek seçim sorularında: questionId -> optionId
-// Metin sorularında: questionId -> string
-type AnswersState = Record<string, string>;
-
-function formatDateOnly(iso?: string) {
-  if (!iso) return "-";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleDateString("tr-TR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-}
-
-function normalizeSurvey(dto: SurveyDetailApi): SurveyDetail {
-  const questions: Question[] = (dto.questions ?? [])
-    .slice()
-    .sort((a, b) => a.order - b.order)
-    .map((q) => {
-      const opts = (q.options ?? []).slice().sort((a, b) => a.order - b.order);
-      if (opts.length > 0) {
-        return {
-          kind: "SingleChoice",
-          order: q.order,
-          questionId: q.questionId,
-          text: q.text,
-          options: opts.map((o) => ({
-            optionId: o.id,
-            text: o.text,
-            order: o.order,
-          })),
-        };
-      }
-
-      return {
-        kind: "Text",
-        order: q.order,
-        questionId: q.questionId,
-        text: q.text,
-      };
-    });
-
-  return {
-    surveyId: dto.id,
-    title: dto.title,
-    description: dto.description ?? null,
-    startAtUtc: dto.startAtUtc,
-    endAtUtc: dto.endAtUtc,
-    isActive: dto.isActive,
-    questions,
-  };
-}
-
 export default function SurveyFillPage() {
-  const { surveyId } = useParams();
+  const { surveyId = "" } = useParams();
   const navigate = useNavigate();
-
-  const id = useMemo(() => surveyId ?? "", [surveyId]);
 
   const [loading, setLoading] = useState(true);
   const [survey, setSurvey] = useState<SurveyDetail | null>(null);
-  const [answers, setAnswers] = useState<AnswersState>({});
+  const [answers, setAnswers] = useState<Record<string, string>>({}); // questionId -> optionId
+  const [showMissing, setShowMissing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
+    api
+      .get<SurveyDetail>(`/user/surveys/${surveyId}`)
+      .then(({ data }) =>
+        setSurvey({ ...data, questions: [...data.questions].sort((a, b) => a.order - b.order) })
+      )
+      .catch((err: unknown) => toast.error(errorMessage(err, "Anket yüklenemedi")))
+      .finally(() => setLoading(false));
+  }, [surveyId]);
 
-    (async () => {
-      try {
-        setLoading(true);
-        const res = await api.get<SurveyDetailApi>(`/user/surveys/${id}`);
-        const model = normalizeSurvey(res.data);
+  if (loading) return <PageSkeleton />;
 
-        setSurvey(model);
-
-        // Initial answers
-        const initial: AnswersState = {};
-        for (const q of model.questions) {
-          initial[q.questionId] = "";
-        }
-        setAnswers(initial);
-      } catch (err: unknown) {
-        const e = err as {
-          response?: { data?: { message?: string }; status?: number };
-          message?: string;
-        };
-
-        const msg =
-          e.response?.data?.message ?? e.message ?? "Anket yüklenemedi";
-
-        toast.error(msg);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [id]);
-
-  function setText(qid: string, value: string) {
-    setAnswers((prev) => ({ ...prev, [qid]: value }));
+  if (!survey) {
+    return (
+      <>
+        <BackLink to="/surveys">Anketlerim</BackLink>
+        <EmptyState>Bu anket şu an doldurulamıyor.</EmptyState>
+      </>
+    );
   }
 
-  function setSingle(qid: string, optionId: string) {
-    setAnswers((prev) => ({ ...prev, [qid]: optionId }));
-  }
+  const { questions } = survey;
+  const answered = questions.filter((q) => answers[q.questionId]).length;
 
-  function validate(): string[] {
-    if (!survey) return ["Anket yüklenmedi."];
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
 
-    const errors: string[] = [];
-
-    for (const q of survey.questions ?? []) {
-      const value = answers[q.questionId];
-
-      // SingleChoice: option seçilmemişse
-      if (q.kind === "SingleChoice") {
-        if (!value || value.trim().length === 0) {
-          errors.push(`"${q.text}" sorusu zorunludur.`);
-        }
-      }
-
-      // Text: boş veya sadece boşluk
-      if (q.kind === "Text") {
-        if (!value || value.trim().length === 0) {
-          errors.push(`"${q.text}" sorusu boş bırakılamaz.`);
-        }
-      }
-    }
-
-    return errors;
-  }
-
-  async function onSubmit() {
-    if (!survey) return;
-
-    const errs = validate();
-    if (errs.length > 0) {
-      toast.error(errs[0]);
+    const missing = questions.find((q) => !answers[q.questionId]);
+    if (missing) {
+      setShowMissing(true);
+      const el = document.getElementById(missing.questionId);
+      el?.scrollIntoView({ block: "center" });
+      el?.querySelector("input")?.focus({ preventScroll: true });
       return;
     }
 
     try {
       setSubmitting(true);
-
-      await api.post(`/user/surveys/${survey.surveyId}/submit`, {
-        answers: survey.questions.map((q) => ({
-          questionId: q.questionId,
-          selectedOptionId: answers[q.questionId],
-        })),
+      await api.post(`/user/surveys/${surveyId}/submit`, {
+        answers: questions.map((q) => ({ questionId: q.questionId, selectedOptionId: answers[q.questionId] })),
       });
-
-      toast.success("Cevaplar gönderildi");
+      toast.success("Cevapların gönderildi. Teşekkürler!");
       navigate("/surveys", { replace: true });
     } catch (err: unknown) {
-      const e = err as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-
-      toast.error(
-        e.response?.data?.message ?? e.message ?? "Gönderim başarısız"
-      );
+      toast.error(firstErrorMessage(err, "Cevaplar gönderilemedi"));
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (!id)
-    return <div className="text-sm text-gray-600">surveyId bulunamadı.</div>;
-  if (loading)
-    return <div className="text-sm text-gray-600">Yükleniyor...</div>;
-  if (!survey)
-    return <div className="text-sm text-gray-600">Anket bulunamadı.</div>;
-
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="rounded-2xl border border-gray-200/60 bg-white p-5 shadow-sm">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">
-              {survey.title}
-            </h1>
+    <form onSubmit={onSubmit} className="mx-auto max-w-2xl">
+      <BackLink to="/surveys">Anketlerim</BackLink>
+      <PageHeader title={survey.title} description={survey.description} />
+      <p className="mt-2 text-sm text-muted">
+        {questions.length} soru · Bitiş {formatDate(survey.endAtUtc)}
+      </p>
 
-            {survey.description && (
-              <p className="mt-1 text-sm text-gray-600">{survey.description}</p>
-            )}
-
-            <div className="mt-3 text-xs text-gray-500">
-              <span>Başlangıç: {formatDateOnly(survey.startAtUtc)}</span>
-              <span className="mx-2">•</span>
-              <span>Bitiş: {formatDateOnly(survey.endAtUtc)}</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onSubmit}
-            disabled={submitting}
-            className="rounded-lg bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-40"
-          >
-            {submitting ? "Gönderiliyor..." : "Gönder"}
-          </button>
-        </div>
-      </div>
-
-      {/* Questions */}
-      <div className="space-y-3">
-        {survey.questions.map((q, idx) => (
-          <div
-            key={q.questionId}
-            className="rounded-2xl border border-gray-200/60 bg-white p-5 shadow-sm"
-          >
-            <div className="text-sm font-medium text-gray-900">
-              {idx + 1}. {q.text}
-            </div>
-
-            <div className="mt-3">
-              {q.kind === "SingleChoice" ? (
-                <div className="space-y-2">
-                  {q.options.map((opt) => (
+      <div className="mt-10 space-y-10">
+        {questions.map((q, i) => {
+          const missing = showMissing && !answers[q.questionId];
+          return (
+            <fieldset key={q.questionId} id={q.questionId}>
+              <legend className="mb-3 text-lg leading-snug font-medium break-words">
+                <span className="mr-2 text-muted">{i + 1}.</span>
+                {q.text}
+              </legend>
+              {missing ? (
+                <p role="alert" className="mb-3 text-sm text-danger">
+                  Bu soruyu cevaplaman gerekiyor.
+                </p>
+              ) : null}
+              <div className="space-y-2">
+                {[...q.options]
+                  .sort((a, b) => a.order - b.order)
+                  .map((o) => (
                     <label
-                      key={opt.optionId}
-                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-gray-200/60 bg-white px-3 py-2 text-sm hover:bg-gray-50"
+                      key={o.id}
+                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-4 py-2.5 transition-colors hover:bg-soft has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
+                        missing ? "border-danger" : "border-line"
+                      }`}
                     >
                       <input
                         type="radio"
                         name={q.questionId}
-                        checked={(answers[q.questionId] ?? "") === opt.optionId}
-                        onChange={() => setSingle(q.questionId, opt.optionId)}
+                        checked={answers[q.questionId] === o.id}
+                        onChange={() => setAnswers((prev) => ({ ...prev, [q.questionId]: o.id }))}
+                        className="h-4.5 w-4.5 shrink-0 focus-visible:outline-none"
                       />
-                      <span className="text-gray-800">{opt.text}</span>
+                      <span className="min-w-0 break-words">{o.text}</span>
                     </label>
                   ))}
-                </div>
-              ) : (
-                <textarea
-                  value={answers[q.questionId] ?? ""}
-                  onChange={(e) => setText(q.questionId, e.target.value)}
-                  rows={3}
-                  className="w-full rounded-lg border border-gray-200/60 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-300"
-                  placeholder="Cevabını yaz..."
-                />
-              )}
-            </div>
-          </div>
-        ))}
+              </div>
+            </fieldset>
+          );
+        })}
       </div>
 
-      <div className="pb-6" />
-    </div>
+      <div className="sticky bottom-0 mt-10 flex items-center gap-5 border-t border-line bg-white py-4">
+        <div className="flex-1">
+          <div className="mb-1.5 text-sm text-muted" aria-live="polite">
+            {answered} / {questions.length} cevaplandı
+          </div>
+          <Meter percent={(answered / Math.max(1, questions.length)) * 100} />
+        </div>
+        <button type="submit" disabled={submitting} className={button.primary}>
+          {submitting ? "Gönderiliyor…" : "Gönder"}
+        </button>
+      </div>
+    </form>
   );
 }

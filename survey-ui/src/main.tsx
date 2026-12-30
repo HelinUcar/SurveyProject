@@ -13,8 +13,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       toastOptions={{
         duration: 4000,
         style: {
-          background: "#111827",
+          background: "#14222b",
           color: "#fff",
+          borderRadius: "10px",
+          fontSize: "14px",
         },
       }}
     />
