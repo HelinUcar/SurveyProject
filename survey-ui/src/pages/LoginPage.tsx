@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import type { ApiError } from "../types/api-error";
 import { api } from "../app/api";
 import { useAuthStore } from "../auth/auth.store";
 import type { AuthUser } from "../auth/auth.types";
+import { FormField } from "../components/controls";
+import Logo from "../components/Logo";
+import { apiError } from "../lib/errors";
+import { button, field } from "../lib/styles";
 
 type LoginResponse = {
   token: string;
@@ -31,118 +34,57 @@ export default function LoginPage() {
         password,
       });
       setAuth(data.token, data.user);
-      toast.success("Giriş başarılı");
-
       navigate("/", { replace: true });
     } catch (err: unknown) {
-      const apiError = (err as { response?: { data?: ApiError } })?.response?.data;
+      const error = apiError(err);
 
-      if (apiError?.code === "ValidationError") {
-        setFieldErrors(apiError.errors ?? {});
-        toast.error(apiError.message ?? "Form hataları var");
+      if (error?.code === "ValidationError") {
+        setFieldErrors(error.errors ?? {});
+        toast.error(error.message ?? "Bilgileri kontrol et");
         return;
       }
 
-      toast.error(apiError?.message ?? "Giriş başarısız");
+      toast.error(error?.message ?? "Giriş başarısız");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-full flex-col justify-center px-6 py-12 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-sm">
-        <img
-          alt="SurveyFlow"
-          src="/src/assets/logo/logo.png"
-          className="mx-auto h-10 w-auto"
-        />
-        <h2 className="mt-10 text-center text-2xl/9 font-bold tracking-tight text-gray-900">
-          SurveyFlow
-        </h2>
-      </div>
+    <main className="flex min-h-full items-center justify-center px-5 py-12">
+      <div className="w-full max-w-sm">
+        <Logo />
+        <h1 className="mt-10 text-[26px] leading-tight font-semibold tracking-tight">Giriş yap</h1>
+        <p className="mt-1.5 text-sm text-muted">Sana verilen e-posta ve şifreyi kullan.</p>
 
-      <div className="mt-10 sm:mx-auto sm:w-full sm:max-w-sm">
-        <form onSubmit={onSubmit} className="space-y-6">
-          {/* EMAIL */}
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-sm/6 font-medium text-gray-900"
-            >
-              Email 
-            </label>
-            <div className="mt-2">
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="block w-full rounded-md bg-white px-3 py-1.5 text-base text-gray-900 outline-1 
-                  -outline-offset-1 outline-gray-300 placeholder:text-gray-400 
-                  focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 sm:text-sm/6"
-              />
-            </div>
-            {fieldErrors.email?.map((msg) => (
-              <p key={msg} className="mt-2 text-sm text-red-600">
-                {msg}
-              </p>
-            ))}
-          </div>
-
-          {/* PASSWORD */}
-          <div>
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="password"
-                className="block text-sm/6 font-medium text-gray-900"
-              >
-                Şifre
-              </label>
-            </div>
-            <div className="mt-2">
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="block w-full rounded-md bg-white px-3 py-1.5 text-base text-gray-900 outline-1 
-                  -outline-offset-1 outline-gray-300 placeholder:text-gray-400 
-                  focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 sm:text-sm/6"
-              />
-            </div>
-            {fieldErrors.password?.map((msg) => (
-              <p key={msg} className="mt-2 text-sm text-red-600">
-                {msg}
-              </p>
-            ))}
-          </div>
-
-          {/* SUBMIT */}
-          <div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full justify-center rounded-md bg-indigo-600 px-3 py-1.5 
-                text-sm/6 font-semibold text-white shadow-xs hover:bg-indigo-500 
-                focus-visible:outline-2 focus-visible:outline-offset-2 
-                focus-visible:outline-indigo-600 disabled:opacity-60"
-            >
-              {loading ? "Giriş Yapılıyor..." : "Giriş Yap"}
-            </button>
-          </div>
+        <form onSubmit={onSubmit} className="mt-8 space-y-5">
+          <FormField label="E-posta" htmlFor="email" error={fieldErrors.email?.[0]}>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={field}
+            />
+          </FormField>
+          <FormField label="Şifre" htmlFor="password" error={fieldErrors.password?.[0]}>
+            <input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={field}
+            />
+          </FormField>
+          <button type="submit" disabled={loading} className={`w-full ${button.primary}`}>
+            {loading ? "Giriş yapılıyor…" : "Giriş yap"}
+          </button>
         </form>
-
-        <p className="mt-10 text-center text-sm/6 text-gray-500">
-          SurveyFlow Admin & User Panel
-        </p>
       </div>
-    </div>
+    </main>
   );
 }

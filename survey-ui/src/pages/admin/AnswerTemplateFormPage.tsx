@@ -1,313 +1,156 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 
-import {
-  createAnswerTemplate,
-  getAnswerTemplate,
-  updateAnswerTemplate,
-  type AnswerTemplateDto,
-  type CreateAnswerTemplateRequest,
-  type UpdateAnswerTemplateRequest,
-} from "../../app/adminAnswerTemplates.api";
+import { createAnswerTemplate, getAnswerTemplate, updateAnswerTemplate } from "../../app/adminAnswerTemplates.api";
+import { BackLink, FormActions, FormField } from "../../components/controls";
+import { PageHeader, PageSkeleton } from "../../components/ui";
+import { apiError, errorMessage, firstErrorMessage } from "../../lib/errors";
+import { button, field, iconButton } from "../../lib/styles";
 
-type ApiError = {
-  code?: string;
-  message?: string;
-  errors?: Record<string, string[]>;
-};
-
-function getApiError(err: unknown): ApiError | null {
-  const e = err as { response?: { data?: ApiError } };
-  return e?.response?.data ?? null;
-}
-
-function firstFieldMessage(errors?: Record<string, string[]>) {
-  if (!errors) return null;
-  const key = Object.keys(errors)[0];
-  const msg = key ? errors[key]?.[0] : null;
-  return msg ?? null;
-}
+const LIST = "/admin/answer-templates";
+const MIN_OPTIONS = 2;
+const MAX_OPTIONS = 4;
 
 export default function AnswerTemplateFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const isCreate = useMemo(() => !id || id === "new", [id]);
-  const templateId = useMemo(() => (id && id !== "new" ? id : null), [id]);
-
-  const [loading, setLoading] = useState(!isCreate);
+  const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
-
   const [name, setName] = useState("");
-  const [options, setOptions] = useState<string[]>(["", ""]); // min 2
-
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const [options, setOptions] = useState<string[]>(["", ""]);
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
-    if (!templateId) return;
+    if (!id) return;
+    getAnswerTemplate(id)
+      .then((t) => {
+        setName(t.name);
+        setOptions([...t.options].sort((a, b) => a.order - b.order).map((o) => o.text));
+      })
+      .catch((err: unknown) => {
+        toast.error(errorMessage(err, "Şablon yüklenemedi"));
+        navigate(LIST, { replace: true });
+      })
+      .finally(() => setLoading(false));
+  }, [id, navigate]);
 
-    (async () => {
-      try {
-        setLoading(true);
-
-        const dto: AnswerTemplateDto = await getAnswerTemplate(templateId);
-
-        setName(dto.name ?? "");
-
-        const ordered = (dto.options ?? [])
-          .slice()
-          .sort((a, b) => a.order - b.order)
-          .map((o) => o.text ?? "");
-
-        setOptions(ordered.length >= 2 ? ordered : ["", ""]);
-      } catch (err: unknown) {
-        const apiErr = getApiError(err);
-        toast.error(apiErr?.message ?? "Şablon yüklenemedi");
-        navigate("/admin/answer-templates", { replace: true });
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [templateId, navigate]);
-
-  function setOption(i: number, value: string) {
-    setOptions((prev) => prev.map((x, idx) => (idx === i ? value : x)));
-  }
-
-  function addOption() {
+  function moveOption(from: number, to: number) {
     setOptions((prev) => {
-      if (prev.length >= 4) return prev;
-      return [...prev, ""];
-    });
-  }
-
-  function removeOption(i: number) {
-    setOptions((prev) => {
-      if (prev.length <= 2) return prev;
-      return prev.filter((_, idx) => idx !== i);
-    });
-  }
-
-  function moveOption(i: number, dir: -1 | 1) {
-    setOptions((prev) => {
-      const j = i + dir;
-      if (j < 0 || j >= prev.length) return prev;
-
       const next = [...prev];
-      const tmp = next[i];
-      next[i] = next[j];
-      next[j] = tmp;
+      next.splice(to, 0, ...next.splice(from, 1));
       return next;
     });
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setFieldErrors({});
 
-    const trimmedName = name.trim();
-    const trimmedOptions = options.map((x) => x.trim());
-
-    // UX için küçük kontroller (asıl doğrulama backend’de)
-    if (!trimmedName) {
-      toast.error("Şablon adı zorunludur.");
-      return;
-    }
-    if (trimmedOptions.length < 2 || trimmedOptions.length > 4) {
-      toast.error("Şık sayısı 2 ile 4 arasında olmalıdır.");
-      return;
-    }
-    if (trimmedOptions.some((x) => x.length === 0)) {
-      toast.error("Şık metinleri boş olamaz.");
-      return;
-    }
+    const payload = { name: name.trim(), options: options.map((o) => o.trim()) };
+    const next: Record<string, string[]> = {};
+    if (!payload.name) next.name = ["Şablon adı zorunlu."];
+    if (payload.options.some((o) => !o)) next.options = ["Boş şık bırakma."];
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
 
     try {
       setSaving(true);
-
-      if (isCreate) {
-        const payload: CreateAnswerTemplateRequest = {
-          name: trimmedName,
-          options: trimmedOptions,
-        };
-
-        await createAnswerTemplate(payload);
-        toast.success("Şablon oluşturuldu");
-      } else if (templateId) {
-        const payload: UpdateAnswerTemplateRequest = {
-          name: trimmedName,
-          options: trimmedOptions,
-        };
-
-        await updateAnswerTemplate(templateId, payload);
-        toast.success("Şablon güncellendi");
-      }
-
-      navigate("/admin/answer-templates", { replace: true });
+      if (id) await updateAnswerTemplate(id, payload);
+      else await createAnswerTemplate(payload);
+      toast.success(id ? "Şablon güncellendi" : "Şablon eklendi");
+      navigate(LIST, { replace: true });
     } catch (err: unknown) {
-      const apiErr = getApiError(err);
-
-      // ValidationError => fieldErrors
-      if (apiErr?.code === "ValidationError" && apiErr.errors) {
-        setFieldErrors(apiErr.errors);
-        toast.error(firstFieldMessage(apiErr.errors) ?? apiErr.message ?? "Validasyon hatası");
-        return;
-      }
-
-      // Conflict => kilitli template vs.
-      if (apiErr?.code === "Conflict") {
-        toast.error(apiErr.message ?? "Bu işlem yapılamaz (Conflict).");
-        return;
-      }
-
-      toast.error(apiErr?.message ?? "İşlem başarısız");
+      setErrors(apiError(err)?.errors ?? {});
+      toast.error(firstErrorMessage(err, "Şablon kaydedilemedi"));
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading) return <div className="text-sm text-gray-600">Yükleniyor...</div>;
+  if (loading) return <PageSkeleton />;
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">
-            {isCreate ? "Yeni Cevap Şablonu" : "Cevap Şablonu Düzenle"}
-          </h1>
-          <p className="mt-1 text-sm text-gray-600">Şık sayısı 2–4 arası olmalı.</p>
-        </div>
+    <div className="max-w-xl">
+      <BackLink to={LIST}>Cevap şablonları</BackLink>
+      <PageHeader title={id ? "Şablonu düzenle" : "Yeni şablon"} />
 
-        <Link
-          to="/admin/answer-templates"
-          className="rounded-lg bg-white px-3 py-2 text-sm text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
-        >
-          Geri
-        </Link>
-      </div>
+      <form onSubmit={onSubmit} onChange={() => setErrors({})} noValidate className="mt-8 space-y-6">
+        <FormField label="Şablon adı" htmlFor="name" error={errors.name?.[0]}>
+          <input
+            id="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Memnuniyet"
+            className={field}
+          />
+        </FormField>
 
-      {/* Form */}
-      <div className="rounded-2xl border border-gray-200/60 bg-white p-5 shadow-sm">
-        <form onSubmit={onSubmit} className="space-y-5">
-          {/* Name */}
-          <div>
-            <label className="block text-sm font-medium text-gray-900" htmlFor="name">
-              Şablon Adı
-            </label>
-            <input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-2 w-full rounded-lg border border-gray-200/60 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-300"
-              placeholder="Örn: Memnuniyet Şablonu"
-            />
-            {fieldErrors.name?.[0] ? (
-              <div className="mt-1 text-xs text-red-600">{fieldErrors.name[0]}</div>
-            ) : null}
-          </div>
-
-          {/* Options */}
-          <div>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-medium text-gray-900">Şıklar</div>
-                <div className="mt-1 text-xs text-gray-500">
-                  Sıra önemlidir (1,2,3,4). ↑↓ ile sıralayabilirsin.
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={addOption}
-                disabled={options.length >= 4}
-                className="rounded-lg bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Şık Ekle
-              </button>
-            </div>
-
-            {fieldErrors.options?.[0] ? (
-              <div className="mt-2 text-xs text-red-600">{fieldErrors.options[0]}</div>
-            ) : null}
-
-            <div className="mt-3 space-y-2">
-              {options.map((opt, i) => (
-                <div
-                  key={`opt-${i}`}
-                  className="flex flex-col gap-2 rounded-xl border border-gray-200/60 bg-white p-3 sm:flex-row sm:items-center"
+        <fieldset>
+          <legend className="text-sm font-medium">Şıklar</legend>
+          <p className="mt-1 text-sm text-muted">
+            {MIN_OPTIONS}–{MAX_OPTIONS} şık. Ankette bu sırayla görünür.
+          </p>
+          <ol className="mt-3 space-y-2">
+            {options.map((option, i) => (
+              <li key={i} className="flex items-center gap-1">
+                <span className="w-6 shrink-0 text-sm text-muted">{i + 1}.</span>
+                <input
+                  aria-label={`${i + 1}. şık`}
+                  value={option}
+                  onChange={(e) => setOptions((prev) => prev.map((o, j) => (j === i ? e.target.value : o)))}
+                  className={`mr-1 min-w-0 flex-1 ${field}`}
+                />
+                <button
+                  type="button"
+                  className={`${iconButton} w-8 sm:w-10`}
+                  aria-label={`${i + 1}. şıkkı yukarı taşı`}
+                  disabled={i === 0}
+                  onClick={() => moveOption(i, i - 1)}
                 >
-                  <div className="flex flex-1 items-center gap-2">
-                    <span className="w-8 text-xs font-medium text-gray-500">{i + 1}.</span>
-
-                    <input
-                      value={opt}
-                      onChange={(e) => setOption(i, e.target.value)}
-                      className="w-full rounded-lg border border-gray-200/60 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-300"
-                      placeholder="Şık metni"
-                    />
-                  </div>
-
-                  <div className="flex gap-2 sm:ml-auto">
-                    <button
-                      type="button"
-                      onClick={() => moveOption(i, -1)}
-                      disabled={i === 0}
-                      className="rounded-lg bg-white px-3 py-2 text-sm text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveOption(i, 1)}
-                      disabled={i === options.length - 1}
-                      className="rounded-lg bg-white px-3 py-2 text-sm text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50 disabled:opacity-40"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeOption(i)}
-                      disabled={options.length <= 2}
-                      className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100 hover:bg-red-100 disabled:opacity-40"
-                    >
-                      Sil
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Backend bazen alan bazlı dönebilir (ör: options[0]) */}
-            {Object.entries(fieldErrors)
-              .filter(([k]) => k !== "name" && k !== "options")
-              .map(([k, v]) => (
-                <div key={k} className="mt-2 text-xs text-red-600">
-                  {k}: {v?.[0]}
-                </div>
-              ))}
-          </div>
-
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-2">
-            <Link
-              to="/admin/answer-templates"
-              className="rounded-lg bg-white px-4 py-2 text-sm text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50"
-            >
-              İptal
-            </Link>
-
+                  <ArrowUpIcon className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  type="button"
+                  className={`${iconButton} w-8 sm:w-10`}
+                  aria-label={`${i + 1}. şıkkı aşağı taşı`}
+                  disabled={i === options.length - 1}
+                  onClick={() => moveOption(i, i + 1)}
+                >
+                  <ArrowDownIcon className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  type="button"
+                  className={`${iconButton} w-8 sm:w-10`}
+                  aria-label={`${i + 1}. şıkkı sil`}
+                  disabled={options.length <= MIN_OPTIONS}
+                  onClick={() => setOptions((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  <TrashIcon className="h-4.5 w-4.5" />
+                </button>
+              </li>
+            ))}
+          </ol>
+          {errors.options?.[0] ? (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {errors.options[0]}
+            </p>
+          ) : null}
+          {options.length < MAX_OPTIONS ? (
             <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-40"
+              type="button"
+              className={`mt-3 ${button.secondary}`}
+              onClick={() => setOptions((prev) => [...prev, ""])}
             >
-              {saving ? "Kaydediliyor..." : "Kaydet"}
+              <PlusIcon className="h-4 w-4" />
+              Şık ekle
             </button>
-          </div>
-        </form>
-      </div>
+          ) : null}
+        </fieldset>
+
+        <FormActions cancelTo={LIST} saving={saving} />
+      </form>
     </div>
   );
 }
